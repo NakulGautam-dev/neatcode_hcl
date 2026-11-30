@@ -1,6 +1,7 @@
 // server/src/app.js
 import express from 'express';
 import cors from 'cors';
+import authRoutes from './routes/authRoutes.js';
 import applicationRoutes from './routes/applicationRoutes.js';
 import officerRoutes from './routes/officerRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -28,6 +29,7 @@ app.get('/api/health', (req, res) => {
 });
 
 // API Routes
+app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/applications', applicationRoutes);
 app.use('/api/v1/officer/applications', officerRoutes);
 
