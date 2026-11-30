@@ -52,11 +52,16 @@ const ApplicationSchema = new mongoose.Schema(
         docType: { type: String, enum: ['ID_PROOF', 'INCOME_CERT'] },
         originalFileName: String,
         fileStoragePath: String,
+        mimeType: String,
+        fileSize: Number,
+        rawText: String,
+        metadata: mongoose.Schema.Types.Mixed,
         uploadedAt: { type: Date, default: Date.now },
       },
     ],
     aiAssessment: {
       extractedData: { type: mongoose.Schema.Types.Mixed, default: null },
+      comparison: { type: mongoose.Schema.Types.Mixed, default: null },
       discrepancies: { type: [mongoose.Schema.Types.Mixed], default: [] },
       riskScore: { type: Number, default: null },
       recommendation: { type: String, default: null },
@@ -86,6 +91,7 @@ export const ApplicationModel = {
     }
     const record = {
       _id: `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      documents: [],
       ...data,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -116,5 +122,50 @@ export const ApplicationModel = {
       return await MongooseApplication.find().sort({ createdAt: -1 });
     }
     return Array.from(inMemoryApplications.values()).reverse();
+  },
+
+  async addDocument(trackingId, docPayload) {
+    if (isDbConnected()) {
+      return await MongooseApplication.findOneAndUpdate(
+        { trackingId },
+        { $push: { documents: docPayload } },
+        { new: true }
+      );
+    }
+    const app = inMemoryApplications.get(trackingId);
+    if (app) {
+      if (!app.documents) app.documents = [];
+      app.documents.push({
+        _id: `doc_${Date.now()}`,
+        ...docPayload,
+        uploadedAt: new Date(),
+      });
+      app.updatedAt = new Date();
+      return app;
+    }
+    return null;
+  },
+
+  async updateVerification(trackingId, aiAssessment, newStatus) {
+    if (isDbConnected()) {
+      return await MongooseApplication.findOneAndUpdate(
+        { trackingId },
+        {
+          $set: {
+            aiAssessment,
+            status: newStatus,
+          },
+        },
+        { new: true }
+      );
+    }
+    const app = inMemoryApplications.get(trackingId);
+    if (app) {
+      app.aiAssessment = aiAssessment;
+      app.status = newStatus;
+      app.updatedAt = new Date();
+      return app;
+    }
+    return null;
   },
 };
