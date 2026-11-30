@@ -35,19 +35,57 @@ export class VerificationService {
 
       // AI Step 2: Extract structured fields with Gemini
       if (!idDocData) {
-        idDocData = await extractDocumentWithGemini(
-          'national_id',
-          idDocRecord?.rawText || `Name: ${app.applicant.fullName}\nDOB: ${app.applicant.dateOfBirth}\nID: SYN-9901`,
-          idDocRecord?.metadata || {}
-        );
+        const docInput = idDocRecord?.fileStoragePath
+          ? {
+              filePath: idDocRecord.fileStoragePath,
+              mimeType: idDocRecord.mimeType,
+              rawText: idDocRecord.rawText,
+            }
+          : (idDocRecord?.rawText || null);
+
+        if (!docInput) {
+          logger.warn(`No ID document attached for application: ${trackingId}`);
+          idDocData = {
+            documentType: 'national_id',
+            fullName: null,
+            dateOfBirth: null,
+            idNumber: null,
+            confidence: { fullName: 0.1, dateOfBirth: 0.1 },
+          };
+        } else {
+          idDocData = await extractDocumentWithGemini(
+            'national_id',
+            docInput,
+            idDocRecord?.metadata || {}
+          );
+        }
       }
 
       if (!incomeDocData) {
-        incomeDocData = await extractDocumentWithGemini(
-          'income_certificate',
-          incomeDocRecord?.rawText || `Name: ${app.applicant.fullName}\nIncome: $${app.applicant.annualIncome}\nExpiry: 2028-12-31`,
-          incomeDocRecord?.metadata || {}
-        );
+        const docInput = incomeDocRecord?.fileStoragePath
+          ? {
+              filePath: incomeDocRecord.fileStoragePath,
+              mimeType: incomeDocRecord.mimeType,
+              rawText: incomeDocRecord.rawText,
+            }
+          : (incomeDocRecord?.rawText || null);
+
+        if (!docInput) {
+          logger.warn(`No Income document attached for application: ${trackingId}`);
+          incomeDocData = {
+            documentType: 'income_certificate',
+            fullName: null,
+            statedIncome: null,
+            expiryDate: null,
+            confidence: { statedIncome: 0.1 },
+          };
+        } else {
+          incomeDocData = await extractDocumentWithGemini(
+            'income_certificate',
+            docInput,
+            incomeDocRecord?.metadata || {}
+          );
+        }
       }
     }
 

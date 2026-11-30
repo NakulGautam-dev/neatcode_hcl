@@ -94,6 +94,10 @@ export default function ApplicationWizard() {
   const readFileText = (file) => {
     return new Promise((resolve) => {
       if (!file) return resolve(null);
+      // Only read text files into rawText; let PDFs and images be handled natively by Gemini multimodal
+      if (!file.type.startsWith('text/') && !file.name.endsWith('.txt')) {
+        return resolve(null);
+      }
       const reader = new FileReader();
       reader.onload = (e) => resolve(e.target.result);
       reader.onerror = () => resolve(null);

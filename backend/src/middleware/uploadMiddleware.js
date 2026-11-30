@@ -23,15 +23,16 @@ const storage = multer.diskStorage({
   },
 });
 
-// File filter: Only allow JPEG, PNG, and PDF
+// File filter: Allow JPEG, PNG, PDF, and Plain Text
 const fileFilter = (req, file, cb) => {
-  const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
-  if (allowedMimeTypes.includes(file.mimetype)) {
+  const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf', 'text/plain'];
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (allowedMimeTypes.includes(file.mimetype) || ext === '.txt') {
     cb(null, true);
   } else {
     cb(
       new AppError(
-        `Invalid file type '${file.mimetype}'. Only JPEG, PNG, and PDF documents are allowed.`,
+        `Invalid file type '${file.mimetype}'. Only PDF, JPEG, PNG, and TXT documents are allowed.`,
         400
       ),
       false

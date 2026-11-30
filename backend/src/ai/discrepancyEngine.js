@@ -43,6 +43,23 @@ export function calculateNameSimilarity(nameA = '', nameB = '') {
 }
 
 /**
+ * Normalizes date strings (DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD) into standard YYYY-MM-DD.
+ */
+export function normalizeDate(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string') return null;
+  const clean = dateStr.trim();
+  const dmyMatch = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+  }
+  const ymdMatch = clean.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (ymdMatch) {
+    return `${ymdMatch[1]}-${ymdMatch[2].padStart(2, '0')}-${ymdMatch[3].padStart(2, '0')}`;
+  }
+  return clean;
+}
+
+/**
  * STEP 3: Cross-Document Comparison
  * Compares raw attributes across form input and extracted documents.
  */
@@ -50,7 +67,9 @@ export function compareAttributes(applicantForm, idDoc = {}, incomeDoc = {}) {
   const nameSimId = calculateNameSimilarity(applicantForm.fullName, idDoc.fullName);
   const nameSimIncome = calculateNameSimilarity(applicantForm.fullName, incomeDoc.fullName);
   
-  const dobMatches = idDoc.dateOfBirth ? applicantForm.dateOfBirth === idDoc.dateOfBirth : null;
+  const normFormDob = normalizeDate(applicantForm.dateOfBirth);
+  const normIdDob = normalizeDate(idDoc.dateOfBirth);
+  const dobMatches = normIdDob ? normFormDob === normIdDob : null;
 
   let incomeDeltaPct = null;
   if (incomeDoc.statedIncome !== null && incomeDoc.statedIncome !== undefined && applicantForm.annualIncome > 0) {
