@@ -2,6 +2,7 @@
 import express from 'express';
 import cors from 'cors';
 import applicationRoutes from './routes/applicationRoutes.js';
+import officerRoutes from './routes/officerRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/appError.js';
 import { successResponse } from './utils/responseFormatter.js';
@@ -15,15 +16,20 @@ app.use(express.urlencoded({ extended: true }));
 
 // Health Check Endpoint
 app.get('/api/health', (req, res) => {
-  return successResponse(res, {
-    status: 'HEALTHY',
-    service: 'CitizenAid AI Backend API',
-    timestamp: new Date().toISOString(),
-  }, 'Service is operational.');
+  return successResponse(
+    res,
+    {
+      status: 'HEALTHY',
+      service: 'CitizenAid AI Backend API',
+      timestamp: new Date().toISOString(),
+    },
+    'Service is operational.'
+  );
 });
 
 // API Routes
 app.use('/api/v1/applications', applicationRoutes);
+app.use('/api/v1/officer/applications', officerRoutes);
 
 // Unhandled Route 404 Handler
 app.all('*', (req, res, next) => {

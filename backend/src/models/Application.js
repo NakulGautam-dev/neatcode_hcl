@@ -168,4 +168,53 @@ export const ApplicationModel = {
     }
     return null;
   },
+
+  async recordOfficerReview(trackingId, reviewData, newStatus) {
+    if (isDbConnected()) {
+      return await MongooseApplication.findOneAndUpdate(
+        { trackingId },
+        {
+          $set: {
+            officerReview: reviewData,
+            status: newStatus,
+          },
+        },
+        { new: true }
+      );
+    }
+    const app = inMemoryApplications.get(trackingId);
+    if (app) {
+      app.officerReview = reviewData;
+      app.status = newStatus;
+      app.updatedAt = new Date();
+      return app;
+    }
+    return null;
+  },
+
+  async findForOfficerQueue({ status, riskLevel } = {}) {
+    if (isDbConnected()) {
+      const query = {};
+      if (status) query.status = status;
+      if (riskLevel === 'HIGH') query['aiAssessment.riskScore'] = { $gte: 0.40 };
+      if (riskLevel === 'LOW') query['aiAssessment.riskScore'] = { $lt: 0.25 };
+
+      return await MongooseApplication.find(query).sort({
+        'aiAssessment.riskScore': -1,
+        createdAt: -1,
+      });
+    }
+
+    let apps = Array.from(inMemoryApplications.values());
+    if (status) {
+      apps = apps.filter((a) => a.status === status);
+    }
+    if (riskLevel === 'HIGH') {
+      apps = apps.filter((a) => (a.aiAssessment?.riskScore || 0) >= 0.40);
+    } else if (riskLevel === 'LOW') {
+      apps = apps.filter((a) => (a.aiAssessment?.riskScore || 0) < 0.25);
+    }
+
+    return apps.sort((a, b) => (b.aiAssessment?.riskScore || 0) - (a.aiAssessment?.riskScore || 0));
+  },
 };
