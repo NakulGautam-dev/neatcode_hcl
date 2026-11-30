@@ -1,29 +1,31 @@
 # CitizenAid AI — Smart Citizen Onboarding & Welfare Verification Portal
 
 > **HCL Placement Hackathon Challenge — Customer Onboarding**  
-> **Sector:** Public Sector / Government Citizen Services  
+> **Sector:** Public Sector / Government Citizen Services & Social Welfare  
 > **Repository:** Public submission repository  
 
 ---
 
-## 1. Team Information
+## 1. Project Overview & Problem Solved
 
-| Member Name | Role / Focus Area | GitHub Username |
-| :--- | :--- | :--- |
-| *[Member 1 Name - Lead]* | Team Lead & Documentation / Pitch | `@[username]` |
-| *[Member 2 Name]* | Frontend Engineering (React / Dashboard) | `@[username]` |
-| *[Member 3 Name]* | Backend & API Engineering (FastAPI / Endpoints) | `@[username]` |
-| *[Member 4 Name]* | AI Engineering & Verification Engine | `@[username]` |
-| *[Member 5 Name]* | QA, Automated Testing & Git Coordinator | `@[username]` |
+- **Selected Primary Problem:**  
+  Eligible citizens applying for welfare benefits face a 35–45% rejection rate and multi-week backlogs due to clerical discrepancies, unreadable scans, or minor spelling variations across supporting documents (National ID vs. Income Certificate). Public verification officers are overburdened by manual paperwork, causing severe processing delays for critical welfare aid.
+- **Our Solution:**  
+  **CitizenAid AI** is an intelligent public-sector onboarding and welfare verification platform that provides:
+  1. **Instant Pre-Submission Validation:** Real-time semantic analysis of citizen documents using **Google Gemini AI**.
+  2. **Deterministic Statutory Rules Engine:** Strict enforcement of non-negotiable legal criteria (e.g., minimum age of 18, household income ceiling of $35,000) purely in code.
+  3. **Citizen Feedback Loop:** Actionable, plain-language guidance that helps citizens fix document mismatches before final submission.
+  4. **Officer Review Cockpit:** Dual-pane review dashboard highlighting extracted fields, discrepancy flags, and an AI executive briefing to assist human verification officers in making final authoritative decisions.
 
 ---
 
-## 2. Selected Problem & Executive Summary
+## 2. Primary Actors & Responsibilities
 
-- **Selected Primary Problem:**  
-  Citizens applying for government welfare schemes and financial subsidies face an estimated 35–45% rejection rate and prolonged multi-week delays due to clerical mismatches, unreadable document scans, or missing information in submitted supporting documents (e.g., National ID vs. Income Certificate). Public verification officers are burdened by manual data entry and repetitive paperwork.
-- **Our Solution:**  
-  **CitizenAid AI** is an intelligent citizen onboarding platform that provides **real-time pre-submission verification** of citizen details and documents using AI semantic extraction and discrepancy detection. It pairs this with a **deterministic business rules engine** to enforce statutory eligibility (e.g., age, income limits) and gives public review officers an actionable "Officer Review Cockpit" with AI-assisted flags and plain-language explanations.
+| Actor | Role & Core Responsibilities |
+| :--- | :--- |
+| **Citizen / Applicant** | Registers, enters onboarding information, uploads synthetic documents, receives plain-language discrepancy feedback, and tracks application status. |
+| **Verification Officer** | Accesses the Officer Review Cockpit, reviews flagged applications, inspects AI discrepancy briefings, and executes final approval or rejection with audited remarks. |
+| **Administrator** | Monitors system throughput, reviews immutable audit logs, manages user roles (`CITIZEN`, `OFFICER`, `ADMIN`), and configures statutory scheme limits. |
 
 ---
 
@@ -31,98 +33,123 @@
 
 As required by the hackathon evaluation criteria, we evaluated 3 candidate problems:
 
-1. **Selected: Document Discrepancy & Verification Trap at Onboarding**  
-   *Focus of this prototype.*
+1. **Selected: Document Discrepancy & Verification Trap at Citizen Onboarding**  
+   *Focus of this prototype.* Solves delayed rejections and administrative backlogs at the point of submission.
 2. **Parked: Multi-Dialect Regional Voice Onboarding for Non-Literate Citizens**  
-   - *Why Parked:* High latency and complex speech-to-text pipeline risk in a 2-hour prototype window. Core verification must be stabilized first.  
-   - *Next Steps (Phase 2):* Integrate streaming WebAudio with multilingual speech recognition.
+   - *Why Parked:* High latency and complex speech-to-text pipeline risks within the 2-hour prototype window. Core verification must be stabilized first.  
+   - *Next Steps (Phase 2):* Integrate streaming WebAudio with regional language speech recognition once the core verification engine is live.
 3. **Parked: Cross-Department Legacy Database Synchronization & Fraud Rings**  
-   - *Why Parked:* Requires federated mock infrastructure and complex inter-agency authorization that distracts from the core citizen onboarding experience.  
+   - *Why Parked:* Requires federated mock infrastructure and complex inter-agency authorization that distracts from proving the citizen onboarding experience.  
    - *Next Steps (Phase 3):* Implement an asynchronous event-driven message bus (Kafka/RabbitMQ webhooks) to sync with state registries.
 
-Full details are documented in [docs/01-problem-framing.md](file:///Users/nakul/Downloads/hcl/docs/01-problem-framing.md).
+Full problem exploration is documented in [docs/01-problem-framing.md](file:///Users/nakul/Downloads/hcl/docs/01-problem-framing.md).
 
 ---
 
-## 4. Technology Stack
+## 4. Technology Stack & 8-Layer Modular Backend
 
-- **Frontend:** Responsive Web Interface (HTML5 / TailwindCSS / Modern JavaScript / React-ready) with dedicated Citizen Intake and Officer Review views.
-- **Backend / API:** Python (FastAPI / Uvicorn) providing RESTful endpoints for application submission, document parsing, eligibility checks, and officer reviews.
-- **Data Store:** SQLite (file-based relational persistence) for transactional application storage, audit history, and status updates.
-- **AI & Intelligent Logic:** Multi-step pipeline combining:
-  - Generative / LLM semantic extraction & discrepancy analysis (with simulated local fallback for offline/deterministic evaluation).
-  - Deterministic rules engine (hard statutory boundaries for age, income threshold, mandatory documents).
-- **Testing:** Automated test suite (`pytest`) covering happy path, statutory rejection (out-of-path), mismatched document flags, and adversarial prompt injection safety.
+### Frontend
+- **Framework:** React.js (Vite)
+- **Styling:** TailwindCSS
+- **Routing:** React Router v6
+- **HTTP Client:** Axios (with JWT interceptors)
+
+### Backend (Node.js & Express.js) — 8-Layer Modular Architecture
+- **Routes Layer (`/routes`):** REST API endpoints under `/api/v1` for Auth, Applications, Documents, Verification, Officer, and Admin.
+- **Controllers Layer (`/controllers`):** Orchestrates HTTP request/response lifecycles and status codes.
+- **Middleware Layer (`/middleware`):** JWT authentication, Role-Based Access Control (RBAC), Multer file upload validation, Zod input validation, and global error handling.
+- **Services Layer (`/services`):** Core business workflows (application management, document processing, audit logging).
+- **Models Layer (`/models`):** MongoDB Atlas schemas via Mongoose ODM (`Users`, `Applications`, `Documents`, `VerificationResults`, `OfficerReviews`, `AuditLogs`).
+- **AI Integration Layer (`/ai`):** Google Gemini API client (`gemini-1.5-flash`), structured JSON extraction schemas, prompt injection boundaries, and offline fallback engine.
+- **Rules Engine (`/rules`):** Pure deterministic JavaScript business logic enforcing statutory eligibility.
+- **Utilities Layer (`/utils`):** Standard response formatters, custom error classes, and audit logging helpers.
+
+### Database & Storage
+- **Database:** MongoDB Atlas with Mongoose ODM (relational-style references, indexing).
+- **File Storage:** Local disk / sandbox file staging with randomized UUID naming.
 
 ---
 
-## 5. Implemented vs. Simulated Components
+## 5. Strategic Role of AI vs. Deterministic Rules
+
+| Capability | Handled By | Rationale |
+| :--- | :--- | :--- |
+| **Document Understanding & OCR** | **Google Gemini AI** | Unstructured document layouts, varying fonts, and scanned text require multimodal semantic extraction. |
+| **Fuzzy Name & Discrepancy Matching** | **Google Gemini AI** | Handles minor spelling variations (e.g. "Robert J. Smith" vs "Bob Smith") without making blind assumptions. |
+| **Plain-Language Explanations** | **Google Gemini AI** | Translates technical mismatch codes into kind, respectful, actionable advice for citizens. |
+| **Statutory Age Limit ($\ge 18$)** | **Deterministic Rules Engine** | Hard statutory law must never be subject to probabilistic AI hallucination. |
+| **Household Income Ceiling ($\le \$35,000$)** | **Deterministic Rules Engine** | Statutory ceiling strictly enforced via pure code (`if income > 35000`). |
+| **Mandatory Document Check** | **Deterministic Rules Engine** | Verifies both ID Proof and Income Certificate exist before processing. |
+| **Final Approval / Rejection** | **Human Verification Officer** | Public servant holds exclusive, legally binding authority. AI only recommends. |
+
+---
+
+## 6. Implemented vs. Simulated Components
 
 | Component | Status | Details |
 | :--- | :--- | :--- |
 | **Citizen Intake Form** | **Implemented** | Interactive form with live validation and document upload. |
 | **Officer Review Cockpit** | **Implemented** | Dual-pane review dashboard with approve/reject actions. |
-| **API Layer (`/api/v1`)** | **Implemented** | Complete REST endpoints for submission, status, and review. |
-| **Data Store (SQLite)** | **Implemented** | Real persistence of applicant records, timestamps, and status. |
-| **Deterministic Rules Engine** | **Implemented** | Hard criteria: Age < 18 rejection, Income ceiling checks. |
-| **AI Extraction & Discrepancy Flagging** | **Implemented** | Structured JSON schema extraction with confidence scoring. |
+| **Express REST API (`/api/v1`)** | **Implemented** | Complete REST endpoints for auth, application submission, status, and officer review. |
+| **Database Persistence (Mongoose)** | **Implemented** | Relational schemas for users, applications, documents, verification results, reviews, and audit logs. |
+| **Deterministic Rules Engine** | **Implemented** | Hard criteria: Age $\ge 18$, Income ceiling $\le \$35,000$, mandatory file checks. |
+| **AI Extraction & Discrepancy Flagging** | **Implemented** | Gemini JSON extraction with prompt injection boundaries and fallback. |
 | **External Government Citizen Registry** | *Simulated* | Mock external database checks using synthetic citizen records. |
 | **SMS / Email Notification Dispatch** | *Simulated* | Logged via console and database audit trail. |
 
 ---
 
-## 6. Assumptions & Known Limitations
+## 7. Assumptions & Known Limitations
 
 ### Assumptions
 1. All applicants and documents are 100% synthetic; no real PII is processed.
-2. The welfare scheme assumes statutory criteria: Age ≥ 18, Annual Household Income ≤ $35,000.
+2. The welfare scheme assumes statutory criteria: Age $\ge 18$, Annual Household Income $\le \$35,000$.
 3. The citizen uploads two required synthetic documents: National ID and Income Certificate.
 
 ### Known Limitations
-1. In the 2-hour prototype, document extraction uses structured text/synthetic document payloads or pre-trained models rather than heavy multi-gigabyte OCR models.
-2. Identity verification is checked against synthetic rules rather than live government API gateways.
+1. Document extraction in this prototype uses synthetic text/image payloads; real-world deployment would connect to government document verification gateways.
+2. External state registry synchronization is mocked in this release (planned for Phase 3).
 
 ---
 
-## 7. Setup & Run Instructions
+## 8. Setup & Run Instructions
 
 ### Prerequisites
-- Python 3.9+ installed
-- Git installed
+- Node.js (v18+ or v20+) installed
+- MongoDB (Atlas connection string or local MongoDB instance)
+- Google Gemini API key (optional: system has a built-in deterministic heuristic fallback if no key is provided!)
 
-### 1. Clone & Setup
+### 1. Backend Setup
 ```bash
-git clone https://github.com/<your-user>/<your-repo>.git
-cd <your-repo>
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### 2. Configure Environment
-```bash
+cd server
+npm install
 cp .env.example .env
-# Edit .env if using a live LLM API key; otherwise, the system runs seamlessly on the local built-in intelligent engine!
+# Configure PORT, MONGO_URI, JWT_SECRET, and GEMINI_API_KEY in .env
+npm run dev
 ```
+Backend runs at: `http://localhost:5000`
 
-### 3. Run the Application
+### 2. Frontend Setup
 ```bash
-python main.py
+cd ../client
+npm install
+npm run dev
 ```
-Open your browser at: `http://localhost:8000`
+Frontend runs at: `http://localhost:5173`
 
 ---
 
-## 8. Running Automated Tests
+## 9. Running Automated Tests
 
-Run the comprehensive test suite (including core flow and out-of-path edge cases):
+Run the test suite (covering unit tests, statutory edge cases, out-of-path rejections, and AI schema validation):
 ```bash
-pytest tests/ -v
+cd server
+npm test
 ```
 
 ---
 
-## 9. Submission Checkpoints & Git Tags
+## 10. Submission Checkpoints & Git Tags
 
 - Stage 1 Complete: `git tag -a stage1-complete -m "Stage 1: Problem framing complete"`
 - Stage 2 Complete: `git tag -a stage2-complete -m "Stage 2: Architecture and design complete"`
