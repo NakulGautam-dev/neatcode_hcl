@@ -41,14 +41,22 @@ ${rawText}
 </document_payload>`;
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${config.GEMINI_API_KEY}`;
-    
+    const isBearerToken = config.GEMINI_API_KEY.startsWith('AQ.') || config.GEMINI_API_KEY.startsWith('ya29.');
+    const endpoint = isBearerToken
+      ? `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`
+      : `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${config.GEMINI_API_KEY}`;
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (isBearerToken) {
+      headers['Authorization'] = `Bearer ${config.GEMINI_API_KEY}`;
+    }
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6000); // 6-second timeout
 
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         contents: [
           {
