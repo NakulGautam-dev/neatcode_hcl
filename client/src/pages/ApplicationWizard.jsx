@@ -20,7 +20,14 @@ export default function ApplicationWizard() {
   // Step 2: Created application response
   const [createdApp, setCreatedApp] = useState(null);
 
-  // Step 2: Document preset selection
+  // Step 2: Upload Mode ('FILES' vs 'PRESETS')
+  const [uploadMode, setUploadMode] = useState('FILES');
+
+  // Step 2: Real File Upload States
+  const [idFile, setIdFile] = useState(null);
+  const [incomeFile, setIncomeFile] = useState(null);
+
+  // Step 2: Synthetic preset selection
   const [selectedPreset, setSelectedPreset] = useState('MATCHING');
 
   // Step 3: Verification results
@@ -83,7 +90,18 @@ export default function ApplicationWizard() {
     }
   };
 
-  // Submit Step 2: Upload Synthetic Documents & Trigger Gemini AI Verification
+  // Helper to read text from file if it is a text-based document
+  const readFileText = (file) => {
+    return new Promise((resolve) => {
+      if (!file) return resolve(null);
+      const reader = new FileReader();
+      reader.onload = (e) => resolve(e.target.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsText(file);
+    });
+  };
+
+  // Submit Step 2: Upload Documents & Trigger Gemini AI Verification
   const handleStep2Verify = async () => {
     setLoading(true);
     setError(null);
@@ -91,54 +109,125 @@ export default function ApplicationWizard() {
     try {
       const trackingId = createdApp.trackingId;
 
-      // Prepare synthetic payloads according to chosen preset
-      let idDocPayload = {
-        fullName: formData.fullName,
-        dateOfBirth: formData.dateOfBirth,
-        idNumber: 'SYN-ID-9921',
-      };
+      if (uploadMode === 'FILES') {
+        // Enforce both documents are selected
+        if (!idFile || !incomeFile) {
+          setError('Please select both a National ID document and an Income Certificate before proceeding.');
+          setLoading(false);
+          return;
+        }
 
-      let incomeDocPayload = {
-        fullName: formData.fullName,
-        statedIncome: formData.annualIncome,
-        expiryDate: '2028-12-31',
-      };
+        // Upload ID Document via FormData (Multer)
+        const idFormData = new FormData();
+        idFormData.append('file', idFile);
+        idFormData.append('docType', 'ID_PROOF');
+        const idText = await readFileText(idFile);
+        if (idText && idText.length < 5000) {
+          idFormData.append('rawText', idText);
+        }
 
-      if (selectedPreset === 'NAME_MISMATCH') {
-        idDocPayload.fullName = 'Jonathan Davis'; // Mismatched name
-      } else if (selectedPreset === 'EXPIRED_CERT') {
-        incomeDocPayload.expiryDate = '2024-01-01'; // Expired certificate
-      } else if (selectedPreset === 'INCOME_DISCREPANCY') {
-        incomeDocPayload.statedIncome = formData.annualIncome + 20000; // Unreported income
+        await api.post(`/applications/${trackingId}/documents`, idFormData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+
+        // Upload Income Document via FormData (Multer)
+        const incomeFormData = new FormData();
+        incomeFormData.append('file', incomeFile);
+        incomeFormData.append('docType', 'INCOME_CERT');
+        const incomeText = await readFileText(incomeFile);
+        if (incomeText && incomeText.length < 5000) {
+          incomeFormData.append('rawText', incomeText);
+        }
+
+        await api.post(`/applications/${trackingId}/documents`, incomeFormData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+
+        // Trigger AI Verification on the uploaded documents
+        const verifyRes = await api.post(`/applications/${trackingId}/verify`);
+        setVerificationResult(verifyRes.data.data);
+        setStep(3);
+      } else {
+        // Mode B: Fast Synthetic Preset Mode (Ideal for instant presentations)
+        let idDocPayload = {
+          fullName: formData.fullName,
+          dateOfBirth: formData.dateOfBirth,
+          idNumber: 'SYN-ID-9921',
+        };
+
+        let incomeDocPayload = {
+          fullName: formData.fullName,
+          statedIncome: formData.annualIncome,
+          expiryDate: '2028-12-31',
+        };
+
+        if (selectedPreset === 'NAME_MISMATCH') {
+          idDocPayload.fullName = 'Jonathan Davis'; // Mismatched name
+        } else if (selectedPreset === 'EXPIRED_CERT') {
+          incomeDocPayload.expiryDate = '2024-01-01'; // Expired certificate
+        } else if (selectedPreset === 'INCOME_DISCREPANCY') {
+          incomeDocPayload.statedIncome = formData.annualIncome + 20000; // Unreported income
+        }
+
+        // Attach ID document
+        await api.post(`/applications/${trackingId}/documents`, {
+          docType: 'ID_PROOF',
+          rawText: `National Identity Card\nName: ${idDocPayload.fullName}\nDOB: ${idDocPayload.dateOfBirth}\nID: ${idDocPayload.idNumber}`,
+        });
+
+        // Attach Income document
+        await api.post(`/applications/${trackingId}/documents`, {
+          docType: 'INCOME_CERT',
+          rawText: `Government Income Certificate\nName: ${incomeDocPayload.fullName}\nDeclared Annual Income: $${incomeDocPayload.statedIncome}\nExpiry Date: ${incomeDocPayload.expiryDate}`,
+        });
+
+        // Trigger AI Verification with preset overrides
+        const verifyRes = await api.post(`/applications/${trackingId}/verify`, {
+          syntheticOverrides: {
+            idDoc: idDocPayload,
+            incomeDoc: incomeDocPayload,
+          },
+        });
+
+        setVerificationResult(verifyRes.data.data);
+        setStep(3);
       }
-
-      // Attach ID document
-      await api.post(`/applications/${trackingId}/documents`, {
-        docType: 'ID_PROOF',
-        rawText: `National Identity Card\nName: ${idDocPayload.fullName}\nDOB: ${idDocPayload.dateOfBirth}\nID: ${idDocPayload.idNumber}`,
-      });
-
-      // Attach Income document
-      await api.post(`/applications/${trackingId}/documents`, {
-        docType: 'INCOME_CERT',
-        rawText: `Government Income Certificate\nName: ${incomeDocPayload.fullName}\nDeclared Annual Income: $${incomeDocPayload.statedIncome}\nExpiry Date: ${incomeDocPayload.expiryDate}`,
-      });
-
-      // Trigger AI Verification
-      const verifyRes = await api.post(`/applications/${trackingId}/verify`, {
-        syntheticOverrides: {
-          idDoc: idDocPayload,
-          incomeDoc: incomeDocPayload,
-        },
-      });
-
-      setVerificationResult(verifyRes.data.data);
-      setStep(3);
     } catch (err) {
       setError(err.response?.data?.error?.message || err.message || 'AI verification failed');
     } finally {
       setLoading(false);
     }
+  };
+
+  // Helper to quickly generate and attach synthetic files for testing
+  const generateSampleFiles = () => {
+    const idBlob = new Blob(
+      [
+        `OFFICIAL NATIONAL IDENTITY DOCUMENT\n` +
+          `Full Legal Name: ${formData.fullName}\n` +
+          `Date of Birth: ${formData.dateOfBirth}\n` +
+          `Document ID: SYN-NAT-99441\n` +
+          `Issued Date: 2022-01-15\n` +
+          `Status: ACTIVE`,
+      ],
+      { type: 'text/plain' }
+    );
+    const sampleId = new File([idBlob], 'national_identity_card.txt', { type: 'text/plain' });
+    setIdFile(sampleId);
+
+    const incomeBlob = new Blob(
+      [
+        `STATE REVENUE & WELFARE INCOME CERTIFICATE\n` +
+          `Citizen Name: ${formData.fullName}\n` +
+          `Certified Annual Household Income: $${formData.annualIncome}\n` +
+          `Certificate Number: INC-2026-8812\n` +
+          `Validity Expiry Date: 2028-12-31\n` +
+          `Official Seal: VERIFIED_STATE_ASSESSOR`,
+      ],
+      { type: 'text/plain' }
+    );
+    const sampleIncome = new File([incomeBlob], 'salary_income_certificate.txt', { type: 'text/plain' });
+    setIncomeFile(sampleIncome);
   };
 
   return (
@@ -167,7 +256,7 @@ export default function ApplicationWizard() {
               step === 2 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'
             }`}
           >
-            <span>2</span> Documents & AI Verification
+            <span>2</span> Document Upload & AI
           </div>
           <span className="text-slate-400">→</span>
           <div
@@ -313,6 +402,7 @@ export default function ApplicationWizard() {
       {/* ============================================================== */}
       {step === 2 && createdApp && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
+          {/* Header with Tracking ID */}
           <div className="flex justify-between items-start border-b border-slate-100 pb-4">
             <div>
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Application Tracking ID</span>
@@ -321,89 +411,211 @@ export default function ApplicationWizard() {
             <StatusBadge status={createdApp.status} />
           </div>
 
+          {/* Statutory Pre-Check Passed Banner */}
           <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200">
             <h3 className="text-sm font-bold text-emerald-800 flex items-center gap-2">
               <span>✓</span> Statutory Eligibility Pre-Check Passed
             </h3>
             <p className="text-xs text-emerald-700 mt-1">
-              Applicant age ({createdApp.applicant.calculatedAge} yrs) and household income (${createdApp.applicant.annualIncome.toLocaleString()}) satisfy state law.
+              Applicant age ({createdApp.applicant.calculatedAge} yrs) and household income ($
+              {createdApp.applicant.annualIncome.toLocaleString()}) satisfy state law.
             </p>
           </div>
 
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 mb-2">
-              Step 2: Attach Supporting Documents for AI Semantic Screening
+          {/* Mode Selector: Upload Actual Files vs Quick Presets */}
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 className="text-sm font-bold text-slate-900">
+              Step 2: Upload Supporting Documents (National ID & Income Proof)
             </h3>
-            <p className="text-xs text-slate-600 mb-4">
-              Select an AI testing scenario to simulate document upload and cross-document verification:
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label
-                className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                  selectedPreset === 'MATCHING'
-                    ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500'
-                    : 'border-slate-200 hover:border-slate-300'
+            <div className="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setUploadMode('FILES')}
+                className={`px-3 py-1 rounded-md transition-all ${
+                  uploadMode === 'FILES' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <input
-                  type="radio"
-                  name="preset"
-                  value="MATCHING"
-                  checked={selectedPreset === 'MATCHING'}
-                  onChange={() => setSelectedPreset('MATCHING')}
-                  className="sr-only"
-                />
-                <span className="text-xs font-bold text-slate-900 block">Scenario 1: Perfectly Matching</span>
-                <span className="text-[11px] text-slate-500 mt-1 block">
-                  Valid National ID and valid current Income Certificate matching application.
-                </span>
-              </label>
-
-              <label
-                className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                  selectedPreset === 'NAME_MISMATCH'
-                    ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500'
-                    : 'border-slate-200 hover:border-slate-300'
+                📁 Browse & Upload Files
+              </button>
+              <button
+                type="button"
+                onClick={() => setUploadMode('PRESETS')}
+                className={`px-3 py-1 rounded-md transition-all ${
+                  uploadMode === 'PRESETS' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <input
-                  type="radio"
-                  name="preset"
-                  value="NAME_MISMATCH"
-                  checked={selectedPreset === 'NAME_MISMATCH'}
-                  onChange={() => setSelectedPreset('NAME_MISMATCH')}
-                  className="sr-only"
-                />
-                <span className="text-xs font-bold text-slate-900 block">Scenario 2: Name Discrepancy</span>
-                <span className="text-[11px] text-slate-500 mt-1 block">
-                  National ID card name differs from application form.
-                </span>
-              </label>
-
-              <label
-                className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                  selectedPreset === 'EXPIRED_CERT'
-                    ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500'
-                    : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="preset"
-                  value="EXPIRED_CERT"
-                  checked={selectedPreset === 'EXPIRED_CERT'}
-                  onChange={() => setSelectedPreset('EXPIRED_CERT')}
-                  className="sr-only"
-                />
-                <span className="text-xs font-bold text-slate-900 block">Scenario 3: Expired Certificate</span>
-                <span className="text-[11px] text-slate-500 mt-1 block">
-                  Income Certificate has lapsed past its 12-month validity period.
-                </span>
-              </label>
+                ⚡ Fast Demo Presets
+              </button>
             </div>
           </div>
 
+          {/* ========================================================= */}
+          {/* TAB 1: BROWSE & UPLOAD REAL / SYNTHETIC FILES            */}
+          {/* ========================================================= */}
+          {uploadMode === 'FILES' && (
+            <div className="space-y-4">
+              <div className="flex justify-between items-center">
+                <p className="text-xs text-slate-600">
+                  Select your documents (Accepts <strong>.pdf, .png, .jpg, .txt</strong> up to 5MB):
+                </p>
+                <button
+                  type="button"
+                  onClick={generateSampleFiles}
+                  className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg border border-indigo-200 transition-all flex items-center gap-1"
+                >
+                  <span>✨</span> Auto-Generate Sample Files
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Slot 1: National Identity Proof */}
+                <div
+                  className={`border-2 border-dashed rounded-xl p-5 text-center transition-all ${
+                    idFile ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-300 hover:border-indigo-400 bg-slate-50/50'
+                  }`}
+                >
+                  <div className="text-3xl mb-2">{idFile ? '📄' : '🪪'}</div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                    1. National Identity Proof
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-1 mb-3">
+                    Must clearly show applicant's full name and date of birth.
+                  </p>
+
+                  {idFile ? (
+                    <div className="p-2.5 bg-white border border-emerald-300 rounded-lg text-left text-xs mb-3 shadow-sm">
+                      <div className="font-bold text-emerald-800 truncate">✓ {idFile.name}</div>
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        Size: {(idFile.size / 1024).toFixed(1)} KB • Type: {idFile.type || 'text/plain'}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-sm">
+                    <span>Browse File</span>
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.pdf,.txt"
+                      onChange={(e) => setIdFile(e.target.files[0] || null)}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
+                {/* Slot 2: Income Certificate / Salary Proof */}
+                <div
+                  className={`border-2 border-dashed rounded-xl p-5 text-center transition-all ${
+                    incomeFile ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-300 hover:border-indigo-400 bg-slate-50/50'
+                  }`}
+                >
+                  <div className="text-3xl mb-2">{incomeFile ? '📄' : '💰'}</div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                    2. Income Certificate / Pay Slip
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-1 mb-3">
+                    Must verify household income &le; $35,000 and valid expiry date.
+                  </p>
+
+                  {incomeFile ? (
+                    <div className="p-2.5 bg-white border border-emerald-300 rounded-lg text-left text-xs mb-3 shadow-sm">
+                      <div className="font-bold text-emerald-800 truncate">✓ {incomeFile.name}</div>
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        Size: {(incomeFile.size / 1024).toFixed(1)} KB • Type: {incomeFile.type || 'text/plain'}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-sm">
+                    <span>Browse File</span>
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.pdf,.txt"
+                      onChange={(e) => setIncomeFile(e.target.files[0] || null)}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* TAB 2: FAST DEMO PRESETS (For quick panel testing)        */}
+          {/* ========================================================= */}
+          {uploadMode === 'PRESETS' && (
+            <div>
+              <p className="text-xs text-slate-600 mb-4">
+                Choose a pre-configured synthetic scenario to simulate document verification:
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label
+                  className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                    selectedPreset === 'MATCHING'
+                      ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="preset"
+                    value="MATCHING"
+                    checked={selectedPreset === 'MATCHING'}
+                    onChange={() => setSelectedPreset('MATCHING')}
+                    className="sr-only"
+                  />
+                  <span className="text-xs font-bold text-slate-900 block">Scenario 1: Perfectly Matching</span>
+                  <span className="text-[11px] text-slate-500 mt-1 block">
+                    Valid National ID and valid current Income Certificate matching application.
+                  </span>
+                </label>
+
+                <label
+                  className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                    selectedPreset === 'NAME_MISMATCH'
+                      ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="preset"
+                    value="NAME_MISMATCH"
+                    checked={selectedPreset === 'NAME_MISMATCH'}
+                    onChange={() => setSelectedPreset('NAME_MISMATCH')}
+                    className="sr-only"
+                  />
+                  <span className="text-xs font-bold text-slate-900 block">Scenario 2: Name Discrepancy</span>
+                  <span className="text-[11px] text-slate-500 mt-1 block">
+                    National ID card name differs from application form.
+                  </span>
+                </label>
+
+                <label
+                  className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                    selectedPreset === 'EXPIRED_CERT'
+                      ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="preset"
+                    value="EXPIRED_CERT"
+                    checked={selectedPreset === 'EXPIRED_CERT'}
+                    onChange={() => setSelectedPreset('EXPIRED_CERT')}
+                    className="sr-only"
+                  />
+                  <span className="text-xs font-bold text-slate-900 block">Scenario 3: Expired Certificate</span>
+                  <span className="text-[11px] text-slate-500 mt-1 block">
+                    Income Certificate has lapsed past its 12-month validity period.
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Action Navigation */}
           <div className="pt-4 flex justify-between items-center border-t border-slate-100">
             <button
               type="button"
@@ -418,7 +630,7 @@ export default function ApplicationWizard() {
               disabled={loading}
               className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm shadow-md transition-all flex items-center gap-2"
             >
-              {loading ? 'AI Engine Analyzing...' : 'Run Google Gemini AI Verification →'}
+              {loading ? 'AI Engine Analyzing...' : 'Upload & Run Google Gemini AI Verification →'}
             </button>
           </div>
         </div>
@@ -563,6 +775,8 @@ export default function ApplicationWizard() {
                     setStep(1);
                     setCreatedApp(null);
                     setVerificationResult(null);
+                    setIdFile(null);
+                    setIncomeFile(null);
                   }}
                   className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
